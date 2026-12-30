@@ -1,0 +1,11 @@
+file(GLOB application_entries CONFIGURE_DEPENDS LIST_DIRECTORIES true "${CMAKE_CURRENT_SOURCE_DIR}/*")
+
+foreach(application_dir IN LISTS application_entries)
+    if(IS_DIRECTORY "${application_dir}")
+        if(EXISTS "${application_dir}/CMakeLists.txt")
+            add_subdirectory("${application_dir}")
+        else()
+            add_application("${application_dir}")
+        endif()
+    endif()
+endforeach()

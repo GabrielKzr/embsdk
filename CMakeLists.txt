@@ -1,0 +1,12 @@
+cmake_minimum_required(VERSION 3.20)
+
+include(cmake/common/sanity.cmake)
+_add_platform_sanity("${PLATFORM}")
+include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/platform/${PLATFORM}/main.cmake")
+
+project(embsdk LANGUAGES C ASM)
+
+include(cmake/common/common_flags.cmake)
+include(cmake/common/common_functions.cmake)
+
+add_subdirectory(application)
