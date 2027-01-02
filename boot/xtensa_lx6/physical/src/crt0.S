@@ -1,5 +1,5 @@
 // crt1-sim.S
-// For the Xtensa simulator target, this code sets up the C calling context
+// This code sets up the C calling context
 // and calls main()  (via __clibrary_start).
 // Control arrives here at _start from the reset vector or from crt0-app.S.
 
@@ -26,7 +26,6 @@
 
 #include <xtensa/config/core-isa.h>
 #include <xtensa/corebits.h>
-#include <syscalls.h>
 
 // Exports
 .global _start
@@ -115,30 +114,6 @@ _start:
 	// window size of 4, the stack frame for _start can be empty.
 	movi	sp, __stack
 
-	// reserve stack space for
-	//    - argv array
-	//    - argument strings
-	movi	a2, SYS_argv_size
-	simcall		// returns size of argv[] + its strings in a2
-
-	// The stack only needs 16-byte alignment.
-	// However, here we round up the argv size further to 128 byte multiples
-	// so that in most cases, variations in argv[0]'s path do not result in
-	// different stack allocation.  Otherwise, such variations can impact
-	// execution timing (eg. due to cache effects etc) for the same code and data.
-	// If we have a PIF, it's more likely the extra required space is okay.
-	addi	a2, a2, 127
-	srli	a2, a2, 7
-	slli	a2, a2, 7
-
-	// No need to use MOVSP because we have no caller (we're the
-	// base caller); in fact it's better not to use MOVSP in this
-	// context, to avoid unnecessary ALLOCA exceptions and copying
-	// from undefined memory:
-	//   sub     a3, sp, a2
-	//   movsp   sp, a3
-	sub	sp, sp, a2
-
 	/*
 	 *  Now that sp (a1) is set, we can set PS as per the application
 	 *  (user vector mode, enable interrupts, enable window exceptions if applicable).
@@ -154,43 +129,28 @@ _start:
 
 1:
 
-	/*
-	 *  Clear the BSS (uninitialized data) segments.
-	 *  This code supports multiple zeroed sections (*.bss).
-	 *  For speed, we clear memory using an ISS simcall
-	 *  (see crt1-boards.S for more generic BSS clearing code).
-	 */
+	/* Clear the BSS between __bss_start and _end. */
 	movi	a6, __bss_start
 	movi	a7, _end
+	movi	a8, 0
 	bgeu	a6, a7, .Lnobss
 .Lbssloop:
-	movi	a2, SYS_memset
-	l32i	a3, a6, 0	// arg1 = fill start address
-	movi	a4, 0		// arg2 = fill pattern
-	l32i	a5, a6, 4	// get end address
-	addi	a6, a6, 8	// next bss table entry
-	sub	a5, a5, a3	// arg3 = fill size in bytes
-	simcall			// memset(a3,a4,a5)
-	bltu	a6, a7, .Lbssloop	// loop until end of bss table
+	s32i    a8, a6, 0
+	addi    a6, a6, 4
+	bltu    a6, a7, .Lbssloop
 .Lnobss:
 
-	mov	a3, sp			// tell simcall where to write argv[]
-	movi	a2, SYS_argv
-	simcall			// write argv[] array at a3
-
-	movi	a2, SYS_argc
-	simcall			// put argc in a2
-
+	movi	a2, 0
 	.weak	_init
 	.weak	_fini
-	mov	ARG2, sp		// argv
+	movi	ARG2, 0		// argv
 	movi	ARG3, _start_envp	// envp
 	movi	ARG4, _init		// _init
 	movi	ARG5, _fini		// _fini
 	CALL	__clibrary_init
 
-	mov	ARG1, a2		// argc
-	mov	ARG2, sp		// argv
+	movi	ARG1, 0		// argc
+	movi	ARG2, 0		// argv
 	CALL	main
 
 	//  The return value is the same register as the first outgoing argument.

@@ -234,7 +234,7 @@ As aplicações são carregadas em `application/CMakeLists.txt`: cada diretório
 
 No CMake, funções auxiliares usadas por outras funções recebem prefixo `_`. Verificações de consistência e suas mensagens ficam em funções de `sanity.cmake`: falhas interrompem a configuração com `message(FATAL_ERROR ...)`, enquanto avisos usam mensagens sem retornar status de falha.
 
-As regras de organização incluem sources em diretórios `src`, headers em `inc` e testes em `tst`. Pastas `common` contêm apenas headers e geram somente bibliotecas interface; código com sources pertence a `libs`. A verificação automatizada dessas regras ainda não foi implementada.
+As regras de organização incluem sources em diretórios `src`, headers em `inc` e testes em `tst`. Pastas `common` contêm apenas headers e geram somente bibliotecas interface; código com sources pertence a `libs`. A verificação de conteúdo dos diretórios `common` de código ocorre no início da configuração CMake; as demais regras ainda não têm verificação automatizada.
 
 A skill `embsdk-pipeline`, em `/home/kaizer/.codex/skills/embsdk-pipeline/`, deve ser usada sempre ao preparar um merge request. Scripts para verificar as regras em todo pipeline do futuro CI ainda estão planejados. As coding guidelines e a análise estática para validá-las ainda serão definidas. Essas tarefas estão no backlog.
 
@@ -278,3 +278,11 @@ No ELF `../hello/main.elf`, o GDB mostrou as primeiras palavras da `.bss` zerada
 O carregador `boot/CMakeLists.txt` e a função `add_boot` foram preparados, mas o carregador ainda não está integrado ao build: não há implementação de boot selecionada ou compilável. `add_boot` cria uma biblioteca estática a partir de `src` e falha se não houver fontes. Uma futura hierarquia de simuladores poderá declarar compatibilidade e reutilização de boots.
 
 O pipeline de merge request deve verificar a simetria do build system; desvios precisam ser acordados com Gabriel e documentados no código com comentário `ACCEPTED` acima do trecho.
+
+No início da configuração CMake, antes de `project()`, os diretórios `common` de código são verificados recursivamente: só são aceitos arquivos `.h`, `.gitkeep` e `CMakeLists.txt`. `cmake/common` e diretórios locais de build, Git e venv na raiz não são examinados. Um arquivo inválido causa erro fatal; esta verificação não cria targets `INTERFACE` nem configura o boot.
+
+Na verificação de simetria do build system, o pipeline também deve analisar condições baseadas em nomes ou padrões específicos. A permissão de `.gitkeep` e `CMakeLists.txt` em `common`, ao lado de arquivos `.h`, é uma exceção acordada e marcada com `ACCEPTED`.
+
+Gabriel aprovou o formato de esboços com blocos `text`, linhas adicionadas prefixadas por `+`, removidas por `-` e linhas reais de contexto antes e depois, preservando a formatação original. Esboços são propostas e não autorizam alterações por si só.
+
+O `crt0.S` de QEMU voltou a reservar espaço e obter `argc`/`argv` por `simcall`. Foi criada uma variante inicial em `physical/src/crt0.S`, sem a lógica de `argc`/`argv` do simulador, passando zero para ambos. As variantes ainda não estão integradas ao build nem validadas como boot físico.

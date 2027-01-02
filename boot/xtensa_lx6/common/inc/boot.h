@@ -1,0 +1,4 @@
+#ifndef EMBSDK_XTENSA_LX6_BOOT_H
+#define EMBSDK_XTENSA_LX6_BOOT_H
+
+#endif
