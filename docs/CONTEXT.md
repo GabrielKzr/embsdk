@@ -230,7 +230,7 @@ A configuração e compilação foram validadas com GCC 16.2.0; o ELF resultante
 
 No ELF anterior em `../hello`, o entry point e `_start` estão em `0x400784dc`; há segmentos carregáveis em `0x3fff0000` e `0x40078000`. O código de `main` apresenta instruções da ABI windowed. A análise do startup e a confirmação da configuração padrão da ABI ainda estão pendentes.
 
-As aplicações são carregadas em `application/CMakeLists.txt`: cada diretório imediato com `CMakeLists.txt` próprio é carregado por ele; caso contrário, `add_application` cria um target com o nome do diretório a partir dos seus sources. Esta prioridade também se aplica a futuros carregadores semelhantes. Configurações específicas de aplicações deverão ficar em arquivos `.meta`; seu formato e processamento ainda não foram definidos.
+As aplicações são carregadas em `application/CMakeLists.txt`: cada diretório imediato com `CMakeLists.txt` próprio é carregado por ele; caso contrário, `add_application` cria um target com o nome do diretório a partir dos seus sources. Esta prioridade também se aplica a futuros carregadores semelhantes. Configurações específicas de componentes podem ficar em arquivos `<nome-da-pasta>.meta.cmake`.
 
 No CMake, funções auxiliares usadas por outras funções recebem prefixo `_`. Verificações de consistência e suas mensagens ficam em funções de `sanity.cmake`: falhas interrompem a configuração com `message(FATAL_ERROR ...)`, enquanto avisos usam mensagens sem retornar status de falha.
 
@@ -265,9 +265,9 @@ O significado exato de cada `simcall`, o caminho inicial até `_start`, a inicia
 
 A toolchain ESP32 declara `-mabi=windowed` explicitamente para C e Assembly; a opção também é usada na linkagem de executáveis C pelo driver GCC.
 
-O boot será organizado em `boot/xtensa_lx6/`, com `common/inc`, `qemu` e `physical`. As implementações e sua seleção ainda serão definidas.
+O boot será organizado em `boot/xtensa_lx6/`, com `common/inc`, `xtensa_lx6_qemu` e `xtensa_lx6_physical`. As implementações e sua seleção ainda serão definidas.
 
-O source de referência `boot/xtensa_lx6/qemu/ref/crt1-sim.S` foi obtido do Newlib upstream (espelho `mirror/newlib-cygwin`, commit `42fc2fa37c5995b642d128705cc67316bf9254b7`, caminho `libgloss/xtensa/crt1-sim.S`), com aviso de licença preservado. Não foi confirmado que corresponda exatamente à versão usada para gerar o objeto instalado. Não está integrado ao build; uma tentativa de compilação com a instalação local falhou por ausência de headers internos Xtensa/libgloss.
+O source de referência `boot/xtensa_lx6/xtensa_lx6_qemu/ref/crt1-sim.S` foi obtido do Newlib upstream (espelho `mirror/newlib-cygwin`, commit `42fc2fa37c5995b642d128705cc67316bf9254b7`, caminho `libgloss/xtensa/crt1-sim.S`), com aviso de licença preservado. Não foi confirmado que corresponda exatamente à versão usada para gerar o objeto instalado. Não está integrado ao build; uma tentativa de compilação com a instalação local falhou por ausência de headers internos Xtensa/libgloss.
 
 A análise do `crt1-sim.S` de referência revelou uma incompatibilidade aparente com o linker script instalado: o código interpreta `[__bss_start, _end)` como tabela de pares de endereços, mas `app.elf.ld` define esses símbolos delimitando a própria `.bss`. O disassembly do ELF anterior apresenta a mesma sequência. A causa e os efeitos ainda não foram confirmados; não assumir que esse loop zera a `.bss` corretamente.
 
@@ -275,14 +275,24 @@ A análise do `crt1-sim.S` de referência revelou uma incompatibilidade aparente
 
 No ELF `../hello/main.elf`, o GDB mostrou as primeiras palavras da `.bss` zeradas já na pausa inicial do QEMU, antes de `_start`. Na primeira `simcall` do loop, `a3=0`, `a4=0`, `a5=0`; na última, o loop já havia lido uma palavra em `_end` e avançado `a6` para `0x3fff0334`, além do fim `0x3fff0330`. Em execução separada, escrevendo pelo GDB um par de endereços artificial no começo da `.bss`, a `simcall` zerou os quatro bytes apontados, confirmando a interpretação como tabela. Isso não prova qual etapa inicial zerou toda a `.bss` nem como o código se comportaria com conteúdo arbitrário; a incompatibilidade com o linker script permanece.
 
-O carregador `boot/CMakeLists.txt` e a função `add_boot` foram preparados, mas o carregador ainda não está integrado ao build: não há implementação de boot selecionada ou compilável. `add_boot` cria uma biblioteca estática a partir de `src` e falha se não houver fontes. Uma futura hierarquia de simuladores poderá declarar compatibilidade e reutilização de boots.
+O carregador `boot/CMakeLists.txt` usa `add_lib`, mas ainda não está integrado ao build: não há implementação de boot selecionada ou compilável. Uma futura hierarquia de simuladores poderá declarar compatibilidade e reutilização de boots.
 
 O pipeline de merge request deve verificar a simetria do build system; desvios precisam ser acordados com Gabriel e documentados no código com comentário `ACCEPTED` acima do trecho.
 
-No início da configuração CMake, antes de `project()`, os diretórios `common` de código são verificados recursivamente: só são aceitos arquivos `.h`, `.gitkeep` e `CMakeLists.txt`. `cmake/common` e diretórios locais de build, Git e venv na raiz não são examinados. Um arquivo inválido causa erro fatal; esta verificação não cria targets `INTERFACE` nem configura o boot.
+No início da configuração CMake, antes de `project()`, os diretórios `common` de código são verificados recursivamente: sources com extensões `.c`, `.s`, `.S` e `.asm` são rejeitados; outros arquivos são permitidos. `cmake/common` e diretórios locais de build, Git e venv na raiz não são examinados. Um arquivo inválido causa erro fatal; esta verificação não cria targets `INTERFACE` nem configura o boot.
 
-Na verificação de simetria do build system, o pipeline também deve analisar condições baseadas em nomes ou padrões específicos. A permissão de `.gitkeep` e `CMakeLists.txt` em `common`, ao lado de arquivos `.h`, é uma exceção acordada e marcada com `ACCEPTED`.
+Na verificação de simetria do build system, o pipeline também deve analisar condições baseadas em nomes ou padrões específicos. A verificação de `common` por uma lista específica de extensões de source é uma regra acordada e marcada com `ACCEPTED`.
 
 Gabriel aprovou o formato de esboços com blocos `text`, linhas adicionadas prefixadas por `+`, removidas por `-` e linhas reais de contexto antes e depois, preservando a formatação original. Esboços são propostas e não autorizam alterações por si só.
 
 O `crt0.S` de QEMU voltou a reservar espaço e obter `argc`/`argv` por `simcall`. Foi criada uma variante inicial em `physical/src/crt0.S`, sem a lógica de `argc`/`argv` do simulador, passando zero para ambos. As variantes ainda não estão integradas ao build nem validadas como boot físico.
+
+`add_lib` cria uma biblioteca estática com o nome do diretório e o alias `embsdk::<nome>`, a partir de sources em `src/`. A descoberta de componentes ainda não está implementada; metadados podem declarar dependências com comandos CMake. O carregador de boot continua separado e não está integrado ao build.
+
+Está planejado permitir scripts de análise e checagem antes e depois das etapas de configure, geração, preprocessamento, compilação e linkagem. A implementação e a semântica de cada etapa ainda serão definidas. A análise futura de dependências possivelmente não utilizadas deve considerar declarações em todo o build system, não apenas em metadados.
+
+As funções `add_application` e `add_lib` carregam opcionalmente `<nome-da-pasta>.meta.cmake` depois de criar o target, expondo seu nome real como `TARGET` no escopo do carregamento. Outros arquivos `*.meta.cmake` na mesma pasta geram warning e não são carregados. O tratamento de `common` ainda não está integrado.
+
+Durante a configuração, o build rejeita diretórios `src`, `inc` ou `tst` aninhados sob um diretório que já contenha uma pasta do mesmo tipo, seja dentro dela ou em outra subpasta. Componentes irmãos podem possuir suas próprias pastas. A verificação é independente para cada um dos três nomes.
+
+A DSL inicial oferece `core(nome BOOT target)`: a plataforma `esp32_wroom` declara `core_0` com boot `xtensa_lx6_qemu`. A declaração registra propriedades, mas ainda não cria targets nem seleciona ou liga o boot.

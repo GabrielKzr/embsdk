@@ -18,16 +18,6 @@ function(_add_platform_sanity platform)
     endif()
 endfunction()
 
-# Check that a boot directory and its sources exist.
-function(_add_boot_sanity directory sources)
-    if(NOT IS_DIRECTORY "${directory}")
-        message(FATAL_ERROR "Boot directory does not exist: ${directory}")
-    endif()
-    if(NOT sources)
-        message(FATAL_ERROR "Boot directory has no sources: ${directory}")
-    endif()
-endfunction()
-
 # Check the contents of common directories before configuring the project.
 function(_common_directories_sanity directory)
     file(GLOB entries CONFIGURE_DEPENDS LIST_DIRECTORIES true "${directory}/*")
@@ -51,18 +41,71 @@ function(_common_directories_sanity directory)
     endforeach()
 endfunction()
 
-# Check that common contains only headers and permitted build metadata.
+# Check that common contains no C or Assembly sources.
 function(_common_files_sanity directory)
     file(GLOB entries CONFIGURE_DEPENDS LIST_DIRECTORIES true "${directory}/*")
     foreach(entry IN LISTS entries)
         get_filename_component(name "${entry}" NAME)
         if(IS_DIRECTORY "${entry}")
             _common_files_sanity("${entry}")
-        # ACCEPTED: Allow specific metadata files alongside .h headers.
-        elseif(NOT name STREQUAL ".gitkeep" AND
-               NOT name STREQUAL "CMakeLists.txt" AND
-               NOT name MATCHES "\\.h$")
-            message(FATAL_ERROR "Invalid file in common directory: ${entry}; only .h files are allowed")
+        # ACCEPTED: Reject the source extensions used by this C and Assembly project.
+        elseif(name MATCHES "\\.(c|s|S|asm)$")
+            message(FATAL_ERROR "Source file in common directory: ${entry}")
         endif()
     endforeach()
+endfunction()
+
+# Check that a library directory and its sources exist.
+function(_add_lib_sanity directory sources)
+    if(NOT IS_DIRECTORY "${directory}")
+        message(FATAL_ERROR "Library directory does not exist: ${directory}")
+    endif()
+    if(NOT sources)
+        message(FATAL_ERROR "Library directory has no sources: ${directory}")
+    endif()
+endfunction()
+
+# Warn about component metadata files with unexpected names.
+function(_component_meta_sanity directory expected_file)
+    file(GLOB meta_files CONFIGURE_DEPENDS LIST_DIRECTORIES false "${directory}/*.meta.cmake")
+    foreach(meta_file IN LISTS meta_files)
+        if(NOT meta_file STREQUAL expected_file)
+            message(WARNING "Unexpected component metadata: ${meta_file}; expected ${expected_file}")
+        endif()
+    endforeach()
+endfunction()
+
+# Check that src, inc and tst directories do not repeat within a component.
+function(_directory_nesting_sanity directory src_owner inc_owner tst_owner)
+    foreach(kind IN ITEMS src inc tst)
+        if(IS_DIRECTORY "${directory}/${kind}")
+            if(NOT "${${kind}_owner}" STREQUAL "")
+                message(FATAL_ERROR "Nested ${kind} directory: ${directory}/${kind}; ${${kind}_owner} already contains ${kind}")
+            endif()
+            set(${kind}_owner "${directory}")
+        endif()
+    endforeach()
+
+    file(GLOB entries CONFIGURE_DEPENDS LIST_DIRECTORIES true "${directory}/*")
+    foreach(entry IN LISTS entries)
+        if(NOT IS_DIRECTORY "${entry}" OR IS_SYMLINK "${entry}")
+            continue()
+        endif()
+        get_filename_component(name "${entry}" NAME)
+        if("${directory}" STREQUAL "${CMAKE_SOURCE_DIR}" AND
+           (name STREQUAL ".git" OR name MATCHES "^build" OR name MATCHES "^venv"))
+            continue()
+        endif()
+        _directory_nesting_sanity("${entry}" "${src_owner}" "${inc_owner}" "${tst_owner}")
+    endforeach()
+endfunction()
+
+# Check the arguments of a core declaration.
+function(_core_sanity name boot unparsed)
+    if("${name}" STREQUAL "" OR "${boot}" STREQUAL "")
+        message(FATAL_ERROR "A core name and BOOT component are required")
+    endif()
+    if(NOT "${unparsed}" STREQUAL "")
+        message(FATAL_ERROR "Unknown core arguments: ${unparsed}")
+    endif()
 endfunction()
