@@ -5,5 +5,6 @@ O backlog é organizado em três níveis: epic, task e subtask. Cada epic perten
 ## Milestone 1 — Infrastructure
 
 - [Bootstrap do ESP32](tasks/bootstrap-esp32.md)
+- [Build system](tasks/build-system.md)
 - [Testes e validação](tasks/testes-e-validacao.md)
 - [Documentação](tasks/documentacao.md)

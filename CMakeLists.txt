@@ -12,3 +12,5 @@ include(cmake/common/common_flags.cmake)
 include(cmake/common/common_functions.cmake)
 
 add_subdirectory(application)
+
+_resolve_externals()

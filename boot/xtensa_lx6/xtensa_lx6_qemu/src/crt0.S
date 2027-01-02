@@ -24,7 +24,6 @@
 // TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
 // SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
-#include <xtensa/config/core-isa.h>
 #include <xtensa/corebits.h>
 #include <syscalls.h>
 
@@ -147,7 +146,7 @@ _start:
 	wsr	a3, PS
 	rsync
 
-	#if XCHAL_HAVE_FP || XCHAL_HAVE_DFP
+	#if __XCHAL_HAVE_FP || __XCHAL_HAVE_DFP
 	movi	a3, 1
 	wsr	a3, CPENABLE
 	#endif

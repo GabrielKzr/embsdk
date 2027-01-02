@@ -28,7 +28,7 @@ function(_common_directories_sanity directory)
         endif()
         if(IS_DIRECTORY "${entry}")
             if("${directory}" STREQUAL "${CMAKE_SOURCE_DIR}" AND
-               (name STREQUAL "cmake" OR name STREQUAL ".git" OR
+               (name STREQUAL "cmake" OR name STREQUAL ".git" OR name STREQUAL ".cache" OR
                 name MATCHES "^build" OR name MATCHES "^venv"))
                 continue()
             endif()
@@ -93,11 +93,39 @@ function(_directory_nesting_sanity directory src_owner inc_owner tst_owner)
         endif()
         get_filename_component(name "${entry}" NAME)
         if("${directory}" STREQUAL "${CMAKE_SOURCE_DIR}" AND
-           (name STREQUAL ".git" OR name MATCHES "^build" OR name MATCHES "^venv"))
+           (name STREQUAL ".git" OR name STREQUAL ".cache" OR name MATCHES "^build" OR name MATCHES "^venv"))
             continue()
         endif()
         _directory_nesting_sanity("${entry}" "${src_owner}" "${inc_owner}" "${tst_owner}")
     endforeach()
+endfunction()
+
+# Check the name of an external dependency.
+function(_external_name_sanity name)
+    if(NOT name MATCHES "^[A-Za-z0-9_.+-]+(::[A-Za-z0-9_.+-]+)+$" OR name MATCHES "(^|::)\\.\\.?($|::)")
+        message(FATAL_ERROR "Invalid external dependency name: ${name}")
+    endif()
+endfunction()
+
+# Check that an external dependency has a definition.
+function(_external_definition_sanity name definition)
+    if(NOT EXISTS "${definition}")
+        message(FATAL_ERROR "No definition for external dependency ${name}: ${definition}")
+    endif()
+endfunction()
+
+# Check that an external dependency created its target.
+function(_external_target_sanity name)
+    if(NOT TARGET "${name}")
+        message(FATAL_ERROR "External dependency did not create target: ${name}")
+    endif()
+endfunction()
+
+# Check that the required Newlib headers are available.
+function(_newlib_xtensa_sanity directory)
+    if(NOT EXISTS "${directory}/syscalls.h" OR NOT EXISTS "${directory}/xtensa/corebits.h")
+        message(FATAL_ERROR "Newlib Xtensa headers are missing: ${directory}")
+    endif()
 endfunction()
 
 # Check the arguments of a core declaration.
@@ -107,5 +135,26 @@ function(_core_sanity name boot unparsed)
     endif()
     if(NOT "${unparsed}" STREQUAL "")
         message(FATAL_ERROR "Unknown core arguments: ${unparsed}")
+    endif()
+endfunction()
+
+# Check that a common directory has an include directory.
+function(_add_common_sanity directory)
+    if(NOT IS_DIRECTORY "${directory}/inc")
+        message(FATAL_ERROR "Common include directory does not exist: ${directory}/inc")
+    endif()
+endfunction()
+
+# Check the arguments of a library declaration.
+function(_add_lib_arguments_sanity unparsed)
+    if(NOT "${unparsed}" STREQUAL "")
+        message(FATAL_ERROR "Unknown library arguments: ${unparsed}")
+    endif()
+endfunction()
+
+# Check that a library discovery directory exists.
+function(_add_lib_directory_sanity directory)
+    if(NOT IS_DIRECTORY "${directory}")
+        message(FATAL_ERROR "Library directory does not exist: ${directory}")
     endif()
 endfunction()
