@@ -1,0 +1,11 @@
+file(GLOB boot_entries CONFIGURE_DEPENDS LIST_DIRECTORIES true "${CMAKE_CURRENT_SOURCE_DIR}/*")
+
+foreach(boot_dir IN LISTS boot_entries)
+    if(IS_DIRECTORY "${boot_dir}")
+        if(EXISTS "${boot_dir}/CMakeLists.txt")
+            add_subdirectory("${boot_dir}")
+        else()
+            add_boot("${boot_dir}")
+        endif()
+    endif()
+endforeach()

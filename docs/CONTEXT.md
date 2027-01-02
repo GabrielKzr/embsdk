@@ -254,3 +254,27 @@ A configuração documentada deve sempre usar `cmake --fresh --preset esp32-wroo
 - O backlog fica em `docs/backlog` e tem três níveis: epic, task e subtask. Cada epic pertence a um milestone; o primeiro milestone é Infrastructure. Os epics ficam em arquivos em `tasks/`, com `archived/` para arquivos concluídos, sem acrescentar níveis de diretórios.
 - Nunca executar comandos Git que alterem o repositório local ou remoto, como commit, push, fetch, merge ou rebase; comandos de leitura e clones em áreas temporárias são permitidos.
 - A arquitetura inicial de seleção e descrição de plataforma está registrada em `docs/decisions/0002-platform-build.md`. Cada preset deve usar um diretório de build próprio, com hífens convertidos em sublinhados; o preset atual usa `build_esp32_wroom`.
+
+## 10. Inspeção do startup da toolchain
+
+Em `../hello/main.elf`, `readelf` confirmou entry point `_start` em `0x400784dc` e dois segmentos `PT_LOAD`: RW em `0x3fff0000` (arquivo `0x144`, memória `0x330`) e RX em `0x40078000` (arquivo e memória `0x1b46`). O GCC informa `-mabi=windowed` habilitada por padrão.
+
+O disassembly mostra `_start` configurando interrupções, janelas de registradores e `VECBASE`, separando o caminho dos cores, preparando a stack, executando chamadas ao simulador, configurando `PS` e `CPENABLE`, chamando `__clibrary_init`, `main` e `exit`. Em QEMU/GDB com `-S`, o PC inicial observado foi `0x40000400`, e a execução alcançou o startup; antes do ajuste de stack, `a1` era zero, e depois era `0x3fffff80`, mantido até a entrada em `main`. O runtime carregou `__stack = 0x40000000` e subtraiu `0x80` após uma `simcall`.
+
+O significado exato de cada `simcall`, o caminho inicial até `_start`, a inicialização de BSS e as responsabilidades específicas do carregador ainda precisam de investigação. O GDB avisou que `../hello/main.c` é mais recente que o ELF; as conclusões são sobre o binário inspecionado.
+
+A toolchain ESP32 declara `-mabi=windowed` explicitamente para C e Assembly; a opção também é usada na linkagem de executáveis C pelo driver GCC.
+
+O boot será organizado em `boot/xtensa_lx6/`, com `common/inc`, `qemu` e `physical`. As implementações e sua seleção ainda serão definidas.
+
+O source de referência `boot/xtensa_lx6/qemu/ref/crt1-sim.S` foi obtido do Newlib upstream (espelho `mirror/newlib-cygwin`, commit `42fc2fa37c5995b642d128705cc67316bf9254b7`, caminho `libgloss/xtensa/crt1-sim.S`), com aviso de licença preservado. Não foi confirmado que corresponda exatamente à versão usada para gerar o objeto instalado. Não está integrado ao build; uma tentativa de compilação com a instalação local falhou por ausência de headers internos Xtensa/libgloss.
+
+A análise do `crt1-sim.S` de referência revelou uma incompatibilidade aparente com o linker script instalado: o código interpreta `[__bss_start, _end)` como tabela de pares de endereços, mas `app.elf.ld` define esses símbolos delimitando a própria `.bss`. O disassembly do ELF anterior apresenta a mesma sequência. A causa e os efeitos ainda não foram confirmados; não assumir que esse loop zera a `.bss` corretamente.
+
+### Verificação do loop de BSS no QEMU
+
+No ELF `../hello/main.elf`, o GDB mostrou as primeiras palavras da `.bss` zeradas já na pausa inicial do QEMU, antes de `_start`. Na primeira `simcall` do loop, `a3=0`, `a4=0`, `a5=0`; na última, o loop já havia lido uma palavra em `_end` e avançado `a6` para `0x3fff0334`, além do fim `0x3fff0330`. Em execução separada, escrevendo pelo GDB um par de endereços artificial no começo da `.bss`, a `simcall` zerou os quatro bytes apontados, confirmando a interpretação como tabela. Isso não prova qual etapa inicial zerou toda a `.bss` nem como o código se comportaria com conteúdo arbitrário; a incompatibilidade com o linker script permanece.
+
+O carregador `boot/CMakeLists.txt` e a função `add_boot` foram preparados, mas o carregador ainda não está integrado ao build: não há implementação de boot selecionada ou compilável. `add_boot` cria uma biblioteca estática a partir de `src` e falha se não houver fontes. Uma futura hierarquia de simuladores poderá declarar compatibilidade e reutilização de boots.
+
+O pipeline de merge request deve verificar a simetria do build system; desvios precisam ser acordados com Gabriel e documentados no código com comentário `ACCEPTED` acima do trecho.
