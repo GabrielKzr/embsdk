@@ -19,6 +19,20 @@ function(_resolve_externals)
     endwhile()
 endfunction()
 
+# Associate applications with the selected core's boot.
+function(_resolve_images)
+    get_property(cores GLOBAL PROPERTY EMBSDK_CORES)
+    _image_cores_sanity("${cores}")
+    list(GET cores 0 core_name)
+    get_property(boot GLOBAL PROPERTY "EMBSDK_CORE_${core_name}_BOOT")
+    _image_boot_sanity("${core_name}" "${boot}")
+    get_property(applications GLOBAL PROPERTY EMBSDK_APPLICATIONS)
+    foreach(application IN LISTS applications)
+        target_link_options(${application} PRIVATE -nostartfiles "LINKER:-u,_start")
+        target_link_libraries(${application} PRIVATE "embsdk::${boot}")
+    endforeach()
+endfunction()
+
 # Create an application executable from the sources in a directory.
 function(add_application directory)
     file(GLOB_RECURSE application_sources CONFIGURE_DEPENDS
@@ -31,6 +45,7 @@ function(add_application directory)
     get_filename_component(application_name "${directory}" NAME)
     add_executable(${application_name} ${application_sources})
     add_executable(embsdk::${application_name} ALIAS ${application_name})
+    set_property(GLOBAL APPEND PROPERTY EMBSDK_APPLICATIONS "${application_name}")
     set_target_properties(${application_name} PROPERTIES SUFFIX .elf)
     _load_component_meta("${directory}" "${application_name}")
 endfunction()

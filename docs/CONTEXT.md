@@ -328,8 +328,21 @@ Na configuração ESP32, uma comparação do `core-isa.h` instalado com as macro
 
 ### Dependências externas
 
-`add_external(nome::target)` registra dependências sem duplicação; `_resolve_externals` carrega suas definições ao final do configure, inclusive registros acrescentados durante a resolução. A definição de `newlib::xtensa` fixa a revisão correspondente à toolchain e fornece os headers internos da libgloss por target de interface. O download é feito somente se o cache persistente da revisão estiver incompleto; o arquivo baixado tem SHA-256 verificado. O metadado do boot QEMU declara essa dependência, mas o boot ainda não está integrado ao build principal.
+`add_external(nome::target)` registra dependências sem duplicação; `_resolve_externals` carrega suas definições ao final do configure, inclusive registros acrescentados durante a resolução. A definição de `newlib::xtensa` fixa a revisão correspondente à toolchain e fornece os headers internos da libgloss por target de interface. O download é feito somente se o cache persistente da revisão estiver incompleto; o arquivo baixado tem SHA-256 verificado. O metadado do boot QEMU declara essa dependência.
 
-Os startups QEMU e physical não incluem mais `core-isa.h`; usam diretamente `__XCHAL_HAVE_FP` e `__XCHAL_HAVE_DFP` fornecidas pelo compilador. O boot physical não usa `syscalls.h`, mas ainda precisa de `corebits.h`. A integração e validação dos dois boots continuam pendentes.
+Os startups QEMU e physical não incluem mais `core-isa.h`; usam diretamente `__XCHAL_HAVE_FP` e `__XCHAL_HAVE_DFP` fornecidas pelo compilador. O boot physical não usa `syscalls.h`, mas ainda precisa de `corebits.h`. Os dois foram compilados isoladamente; apenas o boot QEMU foi integrado e executado no build principal.
 
 Uma possibilidade futura é derivar o nome real do target externo a partir do nome registrado, por exemplo `newlib::xtensa` para `newlib_xtensa`, e disponibilizá-lo à definição da dependência. Por enquanto, os nomes continuam declarados explicitamente em `cmake/dependencies/newlib/xtensa.cmake`.
+
+### Associação inicial de aplicações ao boot
+
+O build carrega `boot/` antes de `application/` e, após resolver dependências externas, associa as aplicações registradas por `add_application` ao boot do único core da plataforma. Essa etapa rejeita configurações com zero ou mais de um core; requisitos de periféricos, múltiplos cores, testes e deduplicação de imagens ainda não são tratados. A linkagem usa `-nostartfiles` e solicita `_start` ao linker para usar o startup da biblioteca selecionada, preservando os specs e bibliotecas atuais. No preset `esp32-wroom`, o `hello` compilou, o ELF apresentou o loop de BSS do startup do SDK e a execução no QEMU imprimiu `Hello, World!`.
+
+Aplicações, testes e componentes deverão declarar dependências de componentes ou targets CMake de bibliotecas. As camadas de drivers e serviços ainda não estão integradas ao build.
+
+### Alternativas para boot e imagens
+
+Foram discutidos dois desenhos, sem decisão de migrar a implementação atual:
+
+- **Boot ligado à aplicação:** cada ELF contém o boot, a inicialização do ambiente C e a aplicação. A plataforma seleciona o boot por core. A implementação atual usa esse modelo para um único core e executou o `hello` no QEMU. Para múltiplos cores, ainda seria necessário definir como combinar boots e pontos de entrada; foi discutida a possibilidade de compartilhar imagens com configurações equivalentes.
+- **Boot e aplicação em ELFs separados:** cada core teria um ELF de boot e uma imagem de aplicação própria, com regiões de memória definidas pelos linker scripts. O boot prepararia o core e transferiria o controle para a entrada da aplicação; o inicializador da aplicação prepararia seu ambiente C, chamaria `main` e trataria o retorno. Os scripts precisariam estabelecer um contrato de endereços e os artefatos precisariam ser carregados sem sobreposição. O carregamento no QEMU, a inicialização do segundo core e o comportamento de encerramento continuam a investigar. Essa alternativa não foi implementada.

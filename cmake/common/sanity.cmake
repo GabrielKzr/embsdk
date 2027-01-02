@@ -8,6 +8,21 @@ function(_add_application_sanity directory sources)
     endif()
 endfunction()
 
+# Check that image resolution has exactly one core for now.
+function(_image_cores_sanity cores)
+    list(LENGTH cores count)
+    if(NOT count EQUAL 1)
+        message(FATAL_ERROR "Image resolution currently requires exactly one core; found ${count}")
+    endif()
+endfunction()
+
+# Check that the selected core's boot target exists.
+function(_image_boot_sanity core boot)
+    if("${boot}" STREQUAL "" OR NOT TARGET "embsdk::${boot}")
+        message(FATAL_ERROR "Boot target for core ${core} is unavailable: ${boot}")
+    endif()
+endfunction()
+
 # Check that a platform was selected and its entry point exists.
 function(_add_platform_sanity platform)
     if("${platform}" STREQUAL "")
